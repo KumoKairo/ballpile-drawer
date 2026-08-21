@@ -75,7 +75,9 @@ export class BallpileApp {
       onOrbitEnd: () => {
         if (!this.orbitActive()) this.setDrawingDimmed(false);
       },
+      onZoom: (factor) => this.setZoom(this.zoomPercent * factor),
       onInput: (status) => this.reportInput(status),
+      onActivity: () => this.cancelIntroOrbit(),
     });
   }
 
@@ -280,6 +282,9 @@ export class BallpileApp {
       this.surface.brush.usePressure = pressure.checked;
     };
 
+    const palm = el<HTMLInputElement>('palmRejection');
+    palm.onchange = () => this.surface.setPalmRejection(palm.checked);
+
     const opacity = el<HTMLInputElement>('modelOpacity');
     opacity.oninput = () => {
       this.renderer.setStyle({ opacity: Number(opacity.value) / 100 });
@@ -310,8 +315,6 @@ export class BallpileApp {
     el('timerToggle').onclick = () => this.toggleTimer();
     el('timerReset').onclick = () => this.resetTimer();
 
-    this.stage.addEventListener('pointerdown', () => this.cancelIntroOrbit());
-
     this.stage.addEventListener(
       'wheel',
       (e) => {
@@ -336,12 +339,13 @@ export class BallpileApp {
   private reportInput(status: InputStatus): void {
     const note = el('pressureNote');
     const range = status.maxPressure - status.minPressure;
+    const dropped = status.refused > 0 ? ` Dropped ${status.refused} stray inputs.` : '';
 
     if (status.pointerType !== 'pen') {
       note.classList.remove('ok');
       note.textContent =
         `Input reported as "${status.pointerType}", not a pen, so there is no pressure. ` +
-        'If this is your tablet, turn on Windows Ink in the driver.';
+        'If this is your tablet, turn on Windows Ink in the driver.' + dropped;
       return;
     }
 
@@ -349,14 +353,14 @@ export class BallpileApp {
       note.classList.remove('ok');
       note.textContent =
         `Pen detected but pressure was flat at ${status.maxPressure.toFixed(2)}. ` +
-        'Check the pressure curve and Windows Ink in the driver.';
+        'Check the pressure curve and Windows Ink in the driver.' + dropped;
       return;
     }
 
-    note.classList.add('ok');
+    note.classList.toggle('ok', dropped === '');
     note.textContent =
       `Pen pressure working: ${status.minPressure.toFixed(2)} to ` +
-      `${status.maxPressure.toFixed(2)} over ${status.samples} samples.`;
+      `${status.maxPressure.toFixed(2)} over ${status.samples} samples.` + dropped;
   }
 
   private syncHistoryButtons(): void {

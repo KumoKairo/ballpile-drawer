@@ -12,6 +12,7 @@ export interface InputStatus {
   minPressure: number;
   maxPressure: number;
   samples: number;
+  refused: number;
 }
 
 export interface SurfaceEvents {
@@ -19,11 +20,46 @@ export interface SurfaceEvents {
   onOrbit?: (dx: number, dy: number) => void;
   onOrbitStart?: () => void;
   onOrbitEnd?: () => void;
+  onZoom?: (factor: number) => void;
   onInput?: (status: InputStatus) => void;
+  onActivity?: () => void;
+}
+
+interface Point2 {
+  x: number;
+  y: number;
+}
+
+interface Gesture {
+  startTime: number;
+  centroid: Point2;
+  spread: number;
+  travel: number;
+  maxTouches: number;
+  dragging: boolean;
 }
 
 const PRESSURE_SMOOTHING = 0.55;
 const MOUSE_PRESSURE = 0.55;
+const GESTURE_SLOP = 6;
+const TAP_SLOP = 12;
+const TAP_MAX_MS = 300;
+
+function centroidOf(pts: Point2[]): Point2 {
+  let x = 0;
+  let y = 0;
+  for (const p of pts) {
+    x += p.x;
+    y += p.y;
+  }
+  return { x: x / pts.length, y: y / pts.length };
+}
+
+function spreadOf(pts: Point2[], c: Point2): number {
+  let sum = 0;
+  for (const p of pts) sum += Math.hypot(p.x - c.x, p.y - c.y);
+  return sum / pts.length;
+}
 
 export class DrawingSurface {
   private committed: HTMLCanvasElement;
@@ -38,8 +74,15 @@ export class DrawingSurface {
   private inputStatus: InputStatus | null = null;
 
   private orbitPointer: number | null = null;
-  private orbitLast: { x: number; y: number } | null = null;
+  private orbitLast: Point2 | null = null;
   private orbitMode = false;
+
+  private penSeen = false;
+  private palmRejection = true;
+  private activeIsTouch = false;
+  private refused = 0;
+  private touches = new Map<number, Point2>();
+  private gesture: Gesture | null = null;
 
   private pixelSize = 0;
   private frameQueued = false;
@@ -69,12 +112,29 @@ export class DrawingSurface {
     canvas.addEventListener('pointermove', this.onPointerMove);
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('pointercancel', this.onPointerUp);
+    canvas.addEventListener('lostpointercapture', this.onLostCapture);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    const swallow = (e: Event): void => e.preventDefault();
+    canvas.addEventListener('touchstart', swallow, { passive: false });
+    canvas.addEventListener('touchmove', swallow, { passive: false });
   }
 
   setOrbitMode(active: boolean): void {
     this.orbitMode = active;
     this.canvas.style.cursor = active ? 'grab' : 'crosshair';
+  }
+
+  setPalmRejection(active: boolean): void {
+    this.palmRejection = active;
+  }
+
+  private get ignoresTouch(): boolean {
+    return this.palmRejection && this.penSeen && !this.orbitMode;
+  }
+
+  private get penDrawing(): boolean {
+    return this.active !== null && !this.activeIsTouch;
   }
 
   resize(cssSize: number, dpr: number): void {
@@ -112,6 +172,23 @@ export class DrawingSurface {
   }
 
   private onPointerDown = (e: PointerEvent): void => {
+    if (e.pointerType === 'pen') this.notePen();
+
+    if (e.pointerType === 'touch') {
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.touches.size >= 2 && !this.penDrawing) {
+        this.discardStroke();
+        if (this.gesture) this.rebaseGesture();
+        else this.beginGesture();
+        e.preventDefault();
+        return;
+      }
+      if (this.ignoresTouch || this.gesture) {
+        e.preventDefault();
+        return;
+      }
+    }
+
     if (this.orbitMode || e.button === 1 || (e.buttons & 2) !== 0) {
       this.orbitPointer = e.pointerId;
       this.orbitLast = { x: e.clientX, y: e.clientY };
@@ -121,16 +198,29 @@ export class DrawingSurface {
       e.preventDefault();
       return;
     }
-    if (e.button !== 0 || this.activePointer !== null) return;
+    if (e.button !== 0) {
+      if (e.pointerType !== 'touch') this.refused++;
+      return;
+    }
+    if (this.activePointer !== null) {
+      if (this.canvas.hasPointerCapture(this.activePointer)) {
+        this.refused++;
+        return;
+      }
+      this.commitStroke();
+    }
+
+    if (e.pointerType === 'pen') this.endGesture();
 
     this.activePointer = e.pointerId;
-    this.canvas.setPointerCapture(e.pointerId);
+    this.activeIsTouch = e.pointerType === 'touch';
     this.smoothedPressure = e.pointerType === 'pen' ? Math.max(e.pressure, 0.001) : MOUSE_PRESSURE;
     this.inputStatus = {
       pointerType: e.pointerType,
       minPressure: Infinity,
       maxPressure: -Infinity,
       samples: 0,
+      refused: 0,
     };
 
     const isEraser = e.pointerType === 'pen' && (e.buttons & 32) !== 0;
@@ -142,6 +232,14 @@ export class DrawingSurface {
       points: [this.samplePoint(e)],
     };
     this.redoStack = [];
+
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      this.refused++;
+    }
+
+    this.events.onActivity?.();
     this.queueFrame();
     e.preventDefault();
   };
@@ -158,6 +256,21 @@ export class DrawingSurface {
   }
 
   private onPointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'pen') this.notePen();
+
+    if (e.pointerType === 'touch' && this.touches.has(e.pointerId)) {
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.gesture) {
+        this.updateGesture();
+        e.preventDefault();
+        return;
+      }
+      if (this.ignoresTouch) {
+        e.preventDefault();
+        return;
+      }
+    }
+
     if (this.orbitPointer === e.pointerId && this.orbitLast) {
       const dx = e.clientX - this.orbitLast.x;
       const dy = e.clientY - this.orbitLast.y;
@@ -177,6 +290,15 @@ export class DrawingSurface {
   };
 
   private onPointerUp = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch' && this.touches.delete(e.pointerId)) {
+      if (this.gesture) {
+        if (this.touches.size >= 2) this.rebaseGesture();
+        else this.finishGesture();
+        return;
+      }
+      if (this.ignoresTouch) return;
+    }
+
     if (this.orbitPointer === e.pointerId) {
       this.orbitPointer = null;
       this.orbitLast = null;
@@ -184,19 +306,128 @@ export class DrawingSurface {
       this.events.onOrbitEnd?.();
       return;
     }
-    if (this.activePointer !== e.pointerId || !this.active) return;
+    if (this.activePointer !== e.pointerId) return;
+    this.commitStroke();
+  };
 
-    paintStroke(this.committedCtx, this.active, this.scale);
-    this.strokes.push(this.active);
+  private onLostCapture = (e: PointerEvent): void => {
+    if (this.orbitPointer === e.pointerId) {
+      this.orbitPointer = null;
+      this.orbitLast = null;
+      this.canvas.style.cursor = this.orbitMode ? 'grab' : 'crosshair';
+      this.events.onOrbitEnd?.();
+      return;
+    }
+    if (this.activePointer === e.pointerId) this.commitStroke();
+  };
+
+  private commitStroke(): void {
+    const stroke = this.active;
+    const status = this.inputStatus;
     this.active = null;
     this.activePointer = null;
-    this.queueFrame();
-    if (this.inputStatus && this.inputStatus.samples > 0) {
-      this.events.onInput?.(this.inputStatus);
-    }
+    this.activeIsTouch = false;
     this.inputStatus = null;
+    if (!stroke) return;
+
+    paintStroke(this.committedCtx, stroke, this.scale);
+    this.strokes.push(stroke);
+    this.queueFrame();
+    if (status && status.samples > 0) {
+      status.refused = this.refused;
+      this.refused = 0;
+      this.events.onInput?.(status);
+    }
     this.events.onChange?.();
-  };
+  }
+
+  private notePen(): void {
+    if (this.penSeen) return;
+    this.penSeen = true;
+    if (this.palmRejection && this.activeIsTouch) this.discardStroke();
+  }
+
+  private discardStroke(): void {
+    if (!this.active) return;
+    this.active = null;
+    this.activePointer = null;
+    this.activeIsTouch = false;
+    this.inputStatus = null;
+    this.queueFrame();
+  }
+
+  private beginGesture(): void {
+    const pts = [...this.touches.values()];
+    const centroid = centroidOf(pts);
+    const inherited = this.orbitPointer !== null;
+    if (inherited) {
+      this.orbitPointer = null;
+      this.orbitLast = null;
+    }
+    this.gesture = {
+      startTime: performance.now(),
+      centroid,
+      spread: spreadOf(pts, centroid),
+      travel: 0,
+      maxTouches: this.touches.size,
+      dragging: inherited,
+    };
+  }
+
+  private rebaseGesture(): void {
+    const g = this.gesture;
+    if (!g) return;
+    const pts = [...this.touches.values()];
+    g.centroid = centroidOf(pts);
+    g.spread = spreadOf(pts, g.centroid);
+    if (this.touches.size > g.maxTouches) g.maxTouches = this.touches.size;
+  }
+
+  private updateGesture(): void {
+    const g = this.gesture;
+    if (!g) return;
+
+    const pts = [...this.touches.values()];
+    const centroid = centroidOf(pts);
+    const spread = spreadOf(pts, centroid);
+    const dx = centroid.x - g.centroid.x;
+    const dy = centroid.y - g.centroid.y;
+
+    g.travel += Math.hypot(dx, dy) + Math.abs(spread - g.spread);
+    if (!g.dragging && g.travel > GESTURE_SLOP) {
+      g.dragging = true;
+      this.events.onOrbitStart?.();
+    }
+
+    if (g.dragging) {
+      if (dx !== 0 || dy !== 0) this.events.onOrbit?.(dx, dy);
+      if (spread > 0 && g.spread > 0) this.events.onZoom?.(spread / g.spread);
+    }
+
+    g.centroid = centroid;
+    g.spread = spread;
+  }
+
+  private finishGesture(): void {
+    const g = this.gesture;
+    this.gesture = null;
+    if (!g) return;
+
+    if (g.dragging) {
+      this.events.onOrbitEnd?.();
+      return;
+    }
+    if (g.travel > TAP_SLOP || performance.now() - g.startTime > TAP_MAX_MS) return;
+    if (g.maxTouches === 2) this.undo();
+    else if (g.maxTouches === 3) this.redo();
+  }
+
+  private endGesture(): void {
+    const g = this.gesture;
+    if (!g) return;
+    this.gesture = null;
+    if (g.dragging) this.events.onOrbitEnd?.();
+  }
 
   private queueFrame(): void {
     if (this.frameQueued) return;

@@ -1,6 +1,6 @@
 # How this thing works
 
-About 1,300 lines of TypeScript plus a stylesheet. There is no framework, no 3D library and
+About 1,550 lines of TypeScript plus a stylesheet. There is no framework, no 3D library and
 no build magic beyond Vite bundling modules. If you read this document you should be able to
 change anything in the project without hunting.
 
@@ -149,7 +149,7 @@ range without adding any input lag, since we are not filtering the incoming even
 each pair. The eraser is the same code path with `globalCompositeOperation` set to
 `destination-out`.
 
-### `src/drawing/surface.ts` (262 lines)
+### `src/drawing/surface.ts` (493 lines)
 
 Pointer handling and history. It owns two canvases: the visible one, and an offscreen
 `committed` canvas holding every finished stroke.
@@ -174,7 +174,42 @@ Input details worth knowing:
 - `InputStatus` records the pressure range of each stroke so the UI can tell you whether
   your tablet is actually reporting pressure, rather than silently drawing flat lines.
 
-### `src/apps/ballpile/app.ts` (446 lines)
+Touch is arbitrated separately from pen and mouse, and the rules are the fiddly part:
+
+- `penSeen` latches the first time any pen event arrives, hover included. Once latched,
+  touch never opens a stroke. That is the whole of palm rejection, and it has to be a latch
+  rather than a per-event check, because a palm and a pen tip are both down at the same time.
+- A palm usually lands a few milliseconds *before* the tip. So `notePen()` discards the
+  in-progress stroke if it came from touch, which covers the very first contact on a page
+  where nothing has latched yet.
+- Touch pointers are collected in `touches` regardless. Two or more of them start a
+  `Gesture`, which emits `onOrbit` from the centroid delta and `onZoom` from the mean
+  distance to that centroid. Using the mean radius rather than a pair distance means a third
+  finger, or a palm counted as a contact, does not make the zoom jump.
+- A gesture only emits once `travel` passes `GESTURE_SLOP`. If it ends still under `TAP_SLOP`
+  inside `TAP_MAX_MS`, it was a tap, and `maxTouches` decides which: two fingers undo, three
+  redo. Deferring `onOrbitStart` until the slop is passed is what stops a tap from flashing
+  the drawing dim.
+- `ignoresTouch` is false while the Rotate toggle is on, so one finger can still turn the
+  model on a tablet. Nothing is being drawn in that mode, so a palm cannot cost anything.
+- Gestures are suppressed while a pen stroke is in flight (`penDrawing`), otherwise a palm
+  registering as two contacts would orbit the model mid-stroke.
+
+One stroke is allowed at a time, and everything about ending one is funnelled through
+`commitStroke()` so that `activePointer` cannot get stuck. It is called from `pointerup`,
+from `pointercancel`, and from `lostpointercapture`. That last one matters: if a browser
+takes a pointer away without ever sending an up, the old code left `activePointer` set and
+silently refused every stroke after it. A `pointerdown` arriving while another pointer is
+still active now also checks `hasPointerCapture()` and takes over if the old pointer is dead
+rather than dropping the input, and `setPointerCapture()` is wrapped because a throw there
+used to abort the handler halfway, leaving `activePointer` set with no stroke attached.
+
+`InputStatus.refused` counts inputs turned away for any of those reasons and surfaces in the
+note under the brush controls. If strokes ever go missing again, that number is the first
+thing to look at: climbing means input is being refused, staying at zero means the stroke
+was taken but drawn too faint to see.
+
+### `src/apps/ballpile/app.ts` (469 lines)
 
 The only file that knows what this particular app is. It owns the camera, the
 renderer, the surface, and every DOM binding.

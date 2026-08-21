@@ -22,10 +22,10 @@ npm run dev
 | action | input |
 |---|---|
 | draw | drag with pen or mouse |
-| turn the model | hold space and drag, drag with the right mouse button, or switch to Rotate mode |
-| zoom | scroll wheel, or the Size slider |
+| turn the model | hold space and drag, drag with the right mouse button, drag two fingers, or switch to Rotate mode |
+| zoom | scroll wheel, pinch, or the Size slider |
 | replay the intro orbit | Reset view |
-| undo / redo | ctrl-z / ctrl-shift-z |
+| undo / redo | ctrl-z / ctrl-shift-z, or tap two fingers to undo and three to redo |
 | clear the canvas | delete |
 | previous, next pose | left and right arrows |
 | random pose | r |
@@ -33,6 +33,10 @@ npm run dev
 Flipping the pen to its eraser end erases. The barrel button turns the model, same as
 space-drag. The drawing fades while you turn so it does not obscure the model, and the
 angle you leave it at is the angle it keeps.
+
+Once a stylus has been used, fingers stop drawing and only work the gestures above, so a
+resting palm cannot leave marks. Uncheck Palm rejection if you want to draw with a finger
+anyway.
 
 ## Features
 

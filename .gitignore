@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+__pycache__
+
+research/mocap/*
+research/original/*

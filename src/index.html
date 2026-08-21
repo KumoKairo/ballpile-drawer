@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Ballpile Drawer</title>
+<meta name="description" content="Practice drawing the human figure from any angle, from a pile of balls." />
+<link rel="stylesheet" href="./ui/styles.css" />
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <h1>Ballpile<span>Drawer</span></h1>
+    <div class="pose-nav">
+      <button id="posePrev" title="Previous pose (left arrow)">&#8592;</button>
+      <span id="poseLabel" class="pose-label">--- / ---</span>
+      <button id="poseNext" title="Next pose (right arrow)">&#8594;</button>
+      <button id="poseRandom" class="wide" title="Random pose (R)">Random</button>
+    </div>
+    <div class="timer">
+      <span id="timerDisplay">00:00</span>
+      <button id="timerToggle" title="Start or pause the practice timer">Start</button>
+      <button id="timerReset" title="Reset the timer">Reset</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <div class="stage" id="stage">
+      <canvas id="modelCanvas" class="layer model"></canvas>
+      <canvas id="drawCanvas" class="layer draw"></canvas>
+    </div>
+    <p class="hint">
+      Drag to draw. Hold <kbd>Space</kbd> or the right mouse button to turn the model.
+      Scroll to zoom. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Del</kbd> clear.
+    </p>
+  </main>
+
+  <aside class="panel">
+
+    <section>
+      <h2>Brush</h2>
+      <div class="row">
+        <button id="toolPen" class="toggle active">Pen</button>
+        <button id="toolEraser" class="toggle">Eraser</button>
+      </div>
+      <label class="field">
+        <span>Size <output id="sizeValue">6</output></span>
+        <input id="brushSize" type="range" min="1" max="60" step="1" value="6" />
+      </label>
+      <label class="field inline">
+        <span>Colour</span>
+        <input id="brushColor" type="color" value="#1a1d24" />
+      </label>
+      <label class="field inline">
+        <span>Pen pressure</span>
+        <input id="usePressure" type="checkbox" checked />
+      </label>
+      <p id="pressureNote" class="note">Checking for a pressure-capable pen...</p>
+    </section>
+
+    <section>
+      <h2>Model</h2>
+      <div class="row">
+        <button id="modeDraw" class="toggle active" title="Drag to draw">Draw</button>
+        <button id="modeRotate" class="toggle" title="Drag to turn the model (or hold space)">Rotate</button>
+      </div>
+      <label class="field">
+        <span>Opacity <output id="opacityValue">100%</output></span>
+        <input id="modelOpacity" type="range" min="0" max="100" step="1" value="100" />
+      </label>
+      <label class="field">
+        <span>Size <output id="modelScaleValue">100%</output></span>
+        <input id="modelScale" type="range" min="40" max="180" step="1" value="100" />
+      </label>
+      <div class="row">
+        <button id="mirrorPose">Mirror</button>
+        <button id="resetView">Reset view</button>
+      </div>
+      <label class="field inline">
+        <span>Guide rings</span>
+        <input id="showRings" type="checkbox" checked />
+      </label>
+      <label class="field inline">
+        <span>Hide model</span>
+        <input id="hideModel" type="checkbox" />
+      </label>
+    </section>
+
+    <section>
+      <h2>Canvas</h2>
+      <div class="row">
+        <button id="undoBtn" disabled>Undo</button>
+        <button id="redoBtn" disabled>Redo</button>
+      </div>
+      <div class="row">
+        <button id="clearBtn">Clear</button>
+        <button id="exportBtn">Save PNG</button>
+      </div>
+    </section>
+
+    <footer class="credit">
+      <p>
+        Poses from the
+        <a href="http://mocap.cs.cmu.edu/" target="_blank" rel="noopener">CMU Graphics Lab Motion Capture Database</a>.
+        Inspired by AtarichanDrawer by
+        <a href="http://www.eggazyoutatsu.net/eng/atarichanDrawer.html" target="_blank" rel="noopener">Egg a Zyoutatsu</a>.
+      </p>
+    </footer>
+
+  </aside>
+
+</div>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

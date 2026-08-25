@@ -1,7 +1,7 @@
 # Ballpile Drawer
 
 A figure drawing practice tool. It shows you a human figure built out of a pile of balls,
-in one of 317 poses, from a random angle, and you draw it. Runs in any browser, supports
+in one of 318 poses, from a random angle, and you draw it. Runs in any browser, supports
 pen pressure, and is meant for a tablet.
 
 The point is the angle. Anyone can copy a figure seen from the front. Being handed a pose
@@ -41,7 +41,7 @@ anyway.
 ## Features
 
 - Pen pressure, plus the eraser end and barrel button of a stylus
-- 317 poses, each shown from a random angle
+- 318 poses, each shown from a random angle
 - Unlimited undo and redo
 - Model opacity, mirror, guide rings, practice timer, PNG export
 - Resizes to fit, and works on a tablet
@@ -67,7 +67,7 @@ public/data/       poses.json, the pose library
 
 The pose library is built from the
 [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/), whose data "may be
-copied, modified, or redistributed without permission". 317 poses were retargeted onto this
+copied, modified, or redistributed without permission". 318 poses were retargeted onto this
 skeleton from 140 motion capture trials across 60 performers. The tools that did it are in
 `research/tools/`.
 

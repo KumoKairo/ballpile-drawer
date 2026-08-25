@@ -9,6 +9,7 @@ SHIN = 125.0
 HIP_HALF = 37.0
 WAIST_HALF = 32.0
 WAIST_DROP = 0.6
+BASE_LIFT = 0.75
 
 END = {
     'base': 'thorax',
@@ -42,7 +43,8 @@ def retarget(positions):
     scale = THIGH / thigh
     raw = {k: v * scale for k, v in raw.items()}
 
-    base = raw['base']
+    shoulder_mid = (raw['shoulderL'] + raw['shoulderR']) / 2
+    base = raw['base'] + (shoulder_mid - raw['base']) * BASE_LIFT
     out = {'base': np.zeros(3)}
 
     out['head'] = unit(raw['head'] - base) * HEAD_LEN

@@ -11,6 +11,7 @@ export interface Stroke {
   color: string;
   size: number;
   usePressure: boolean;
+  smoothing: number;
   points: StrokePoint[];
 }
 
@@ -22,6 +23,53 @@ export function widthAt(stroke: Stroke, point: StrokePoint): number {
   if (!stroke.usePressure) return stroke.size;
   const t = MIN_WIDTH_RATIO + (1 - MIN_WIDTH_RATIO) * point.pressure;
   return Math.max(stroke.size * t, 0.1);
+}
+
+export function smoothPoints(stroke: Stroke): StrokePoint[] {
+  const pts = stroke.points;
+  const radius = stroke.smoothing;
+  if (radius <= 0 || pts.length < 3) return pts;
+
+  const arc = new Array<number>(pts.length);
+  arc[0] = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    arc[i] = arc[i - 1]! + Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  const total = arc[pts.length - 1]!;
+
+  const out = new Array<StrokePoint>(pts.length);
+  for (let i = 0; i < pts.length; i++) {
+    const here = arc[i]!;
+    const reach = Math.min(radius, here, total - here);
+    if (reach <= 0) {
+      out[i] = pts[i]!;
+      continue;
+    }
+
+    let sx = 0;
+    let sy = 0;
+    let sw = 0;
+    for (let j = i; j >= 0; j--) {
+      const d = here - arc[j]!;
+      if (d > reach) break;
+      const w = 1 - d / reach;
+      sx += pts[j]!.x * w;
+      sy += pts[j]!.y * w;
+      sw += w;
+    }
+    for (let j = i + 1; j < pts.length; j++) {
+      const d = arc[j]! - here;
+      if (d > reach) break;
+      const w = 1 - d / reach;
+      sx += pts[j]!.x * w;
+      sy += pts[j]!.y * w;
+      sw += w;
+    }
+    out[i] = sw > 0 ? { x: sx / sw, y: sy / sw, pressure: pts[i]!.pressure } : pts[i]!;
+  }
+  return out;
 }
 
 const SMOOTH_WINDOW = 3;
@@ -52,7 +100,7 @@ export function paintStroke(
   stroke: Stroke,
   scale: number,
 ): void {
-  const pts = stroke.points;
+  const pts = smoothPoints(stroke);
   if (pts.length === 0) return;
 
   ctx.save();

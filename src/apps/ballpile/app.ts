@@ -277,6 +277,12 @@ export class BallpileApp {
       this.surface.brush.color = color.value;
     };
 
+    const smoothing = el<HTMLInputElement>('brushSmoothing');
+    smoothing.oninput = () => {
+      this.surface.brush.smoothing = Number(smoothing.value);
+      el('smoothingValue').textContent = smoothing.value;
+    };
+
     const pressure = el<HTMLInputElement>('usePressure');
     pressure.onchange = () => {
       this.surface.brush.usePressure = pressure.checked;

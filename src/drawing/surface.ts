@@ -5,6 +5,7 @@ export interface BrushSettings {
   color: string;
   size: number;
   usePressure: boolean;
+  smoothing: number;
 }
 
 export interface InputStatus {
@@ -92,6 +93,7 @@ export class DrawingSurface {
     color: '#1a1d24',
     size: 6,
     usePressure: true,
+    smoothing: 6,
   };
 
   constructor(
@@ -229,6 +231,7 @@ export class DrawingSurface {
       color: this.brush.color,
       size: this.brush.size,
       usePressure: this.brush.usePressure,
+      smoothing: this.brush.smoothing,
       points: [this.samplePoint(e)],
     };
     this.redoStack = [];
@@ -283,7 +286,10 @@ export class DrawingSurface {
 
     const batch = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
     for (const sample of batch.length > 0 ? batch : [e]) {
-      this.active.points.push(this.samplePoint(sample));
+      const point = this.samplePoint(sample);
+      const last = this.active.points[this.active.points.length - 1];
+      if (last && last.x === point.x && last.y === point.y) last.pressure = point.pressure;
+      else this.active.points.push(point);
     }
     this.queueFrame();
     e.preventDefault();

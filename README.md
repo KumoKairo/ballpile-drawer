@@ -40,7 +40,7 @@ anyway.
 
 ## Features
 
-- Pen pressure, plus the eraser end and barrel button of a stylus
+- Pen pressure with adjustable stroke smoothing, plus the eraser end and barrel button of a stylus
 - 318 poses, each shown from a random angle
 - Unlimited undo and redo
 - Model opacity, mirror, guide rings, practice timer, PNG export
